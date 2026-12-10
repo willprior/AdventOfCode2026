@@ -1,6 +1,6 @@
+import Foundation
 
-
-struct Array2D {
+struct Array2D: Equatable, CustomStringConvertible {
     var data: [Character]
     let defaultValue: Character
     let width, height: Int
@@ -40,29 +40,49 @@ struct Array2D {
             }
         }
     }
+
+    func findFirstIndex(_ fn: (Int, Int, Character) -> Bool) -> (Int, Int)? {
+        for row in 0..<height {
+            for column in 0..<width {
+                if fn(row, column, data[row * width + column]) {
+                    return (row, column)
+                }
+            }
+        }
+        return nil
+    }
+
+    var description: String {
+        var str = ""
+        for row in 0..<height {
+            str += String(data[(row * width)..<((row+1)*width)])
+            str += "\n"
+        }
+        return str
+    }
 }
 
 @main
 struct Day9 {
 
-    static func isConnectable(_ dx: Int, _ dy: Int, _ value: Character) -> Bool {
+    static func isConnectable(_ dx: Int, _ dy: Int, _ value: Character) -> (Bool, Bool) {
         switch value {
             case ".":
-                return true
+                return (true, false)
             case "F" where dx == -1 || dy == -1:
-                return true
+                return (true, true)
             case "7" where dx == 1 || dy == -1:
-                return true
+                return (true, true)
             case "L" where dx == -1 || dy == 1:
-                return true
+                return (true, true)
             case "J" where dx == 1 || dy == 1:
-                return true
+                return (true, true)
             case "|" where dx == 0:
-                return true
+                return (true, true)
             case "-" where dy == 0:
-                return true
+                return (true, true)
             default:
-                return false
+                return (false, false)
         }
     }
 
@@ -104,24 +124,73 @@ struct Day9 {
         return "*"
     }
 
-    static func updates(for board: Array2D) -> [(Int, Int, Character)] {
+    static func getUpdates(for board: Array2D) -> [(Int, Int, Character)] {
         var updates: [(Int, Int, Character)] = []
         board.forEach({(row, column, value) in
+
+            if value != "." {
+                return
+            }
+
             var connectable: [(Int, Int)] = []
+            var connectableToWire: [(Int, Int)] = []
             for (dx, dy) in [(-1, 0), (0, -1), (1, 0), (0, 1)] {
-                if isConnectable(dx, dy, board.at(row + dy, column + dx)) {
+                if case let (true, toWire) = isConnectable(dx, dy, board.at(row + dy, column + dx)) {
                     connectable.append((dx, dy))
+                    if toWire {
+                        connectableToWire.append((dx,dy))
+                    }
                 }
             }
 
-            if connectable.count == 2 {
+            if connectableToWire.count == 2 {
+                updates.append((row, column, traceToConnectDirections(connectableToWire[0].0, connectableToWire[0].1, connectableToWire[1].0, connectableToWire[1].1)))
+            } else if connectable.count == 2 {
                 updates.append((row, column, traceToConnectDirections(connectable[0].0, connectable[0].1, connectable[1].0, connectable[1].1)))
             }
         })
         return updates
     }
 
+    static func fill_simple(_ board: inout Array2D) {
+        var updates = getUpdates(for:board)
+
+        var rounds = 0
+        while updates.count > 0 && rounds < 30 {
+            for case let (row, column, trace) in updates {
+                board.set(row, column, to: trace)
+            }
+            updates = getUpdates(for:board)
+            rounds += 1
+        }
+    }
+
+    static func compute_timing(for board: Array2D) -> Int {
+        var total = 0
+        board.forEach({(row, column, value) in
+            let typeTime = switch value {
+                case "|": 2
+                case "-": 3
+                case "F": 5
+                case "7": 7
+                case "L": 11
+                case "J": 13
+                default: 0
+            }
+            let positionTime = 1 + column * 1000 + row
+            total += typeTime * positionTime
+        })
+        return total
+    }
+
     static func main() {
-        print("Hello, world!")
+        do {
+            let input = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
+            var board = Array2D(values: input, defaultValue: "#")
+            fill_simple(&board)
+            print("Solution1: \(compute_timing(for: board))")
+        } catch {
+            print("Some sort of error \(error)")
+        }
     }
 }
